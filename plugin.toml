@@ -1,0 +1,9 @@
+id          = "ping"
+name        = "Ping monitor"
+description = "Latency to hosts (TCP connect), with a sparkline and a pill alert when offline."
+version     = "0.1.2"
+icon        = "wifi-high"
+size        = "wide"
+mode        = "live"
+page_size   = [560, 290]
+run         = ["python", "main.py"]
