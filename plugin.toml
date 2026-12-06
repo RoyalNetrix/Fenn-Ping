@@ -1,7 +1,7 @@
 id          = "ping"
 name        = "Ping monitor"
 description = "Latency to hosts (TCP connect) with outage timer, high-latency alert, sparklines and a pill alert when offline."
-version     = "0.2.2"
+version     = "0.2.4"
 icon        = "wifi-high"
 size        = "wide"
 mode        = "live"

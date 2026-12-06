@@ -43,6 +43,14 @@ def save_cfg():
         print("save failed:", e, file=sys.stderr)
 
 
+def valid_host(h):
+    """host or host:port: letters, digits, dots and hyphens, not starting or ending with a symbol, port 1-65535."""
+    if not isinstance(h, str) or len(h) > 260:
+        return False
+    m = re.fullmatch(r"([A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?)(?::(\d{1,5}))?", h)
+    return bool(m) and len(m.group(1)) <= 253 and (m.group(2) is None or 1 <= int(m.group(2)) <= 65535)
+
+
 def txt(text, **kw):
     return {"type": "text", "text": text, **{k: v for k, v in kw.items() if v is not None}}
 
@@ -200,6 +208,8 @@ def render(page=False):
                 txt("Alert above", size="small", color="dim"),
                 {"type": "chips", "id": "alert", "options": ["Off"] + [f"{a} ms" for a in ALERTS[1:]], "selected": ALERTS.index(alert)}]},
             *([txt(note, size="small", color="red")] if note else []),
+            *([txt("No hosts yet. Add one above, or use the defaults.", size="small", color="dim"),
+               {"type": "button", "id": "defaults", "label": "Use defaults", "icon": "arrow-counter-clockwise", "primary": True}] if not ts else []),
             *([txt("Monitoring is paused. Nothing is being sent.", size="small", color="dim")] if cfg["paused"] else []),
             *cards,
             *([txt("Recent outages (since the plugin started)", size="small", color="dim"), *recent] if recent else [])]}
@@ -265,14 +275,22 @@ def add_host(h):
             note = "That host is already in the list."
         elif len(cfg["targets"]) >= MAX_TARGETS:
             note = f"Up to {MAX_TARGETS} hosts. Remove one first."
-        elif not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", h):
-            note = "Use host or host:port."
+        elif not valid_host(h):
+            note = "Use host or host:port (port 1 to 65535)."
         else:
             cfg["targets"].append(h)
             note = ""
             save_cfg()
             wake.set()
     render(True)
+
+
+def sanitize_cfg():
+    """Settings files can be corrupted or hand-edited: keep only values of the right type and range."""
+    cfg["targets"] = list(dict.fromkeys(h for h in cfg.get("targets", []) if valid_host(h)))[:MAX_TARGETS]
+    cfg["paused"] = cfg.get("paused") is True
+    if cfg.get("alert_ms") not in ALERTS:
+        cfg["alert_ms"] = 0
 
 
 def main():
@@ -282,6 +300,7 @@ def main():
     except Exception:
         pass
     load_cfg()
+    sanitize_cfg()
     render()   # a tile straight away, before the first checks finish
     threading.Thread(target=sampler, daemon=True).start()
     for line in sys.stdin:
@@ -304,6 +323,12 @@ def handle(msg):
         i, v = str(msg.get("id")), msg.get("value")
         if i == "add" and msg.get("kind") == "submit":
             add_host(str(v or ""))
+        elif i == "defaults":
+            with state_lock:
+                cfg["targets"] = ["1.1.1.1:443", "google.com:443"]
+                save_cfg()
+            wake.set()
+            render(True)
         elif i.startswith("preset:"):
             add_host(i[7:])
         elif i.startswith("rm:"):
